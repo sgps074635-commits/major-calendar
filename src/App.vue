@@ -30,7 +30,8 @@ import {
   SearchCheck,
   CheckCircle2,
   AlertTriangle,
-  AlertCircle
+  AlertCircle,
+  ExternalLink
 } from '@lucide/vue'
 import defaultData from './defaultData.json'
 import {
@@ -746,6 +747,18 @@ const exportWord = async () => {
   URL.revokeObjectURL(url)
 }
 
+const openSchoolCalendarDoc = async () => {
+  try {
+    const res = await fetch('/api/open-school-calendar', { method: 'POST' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.ok) {
+      alert(`❌ 無法開啟檔案：${data.error || '請確認 H 槽雲端硬碟是否已掛載且檔案存在'}`)
+    }
+  } catch (err) {
+    alert('❌ 無法連線至本地端開啟服務，請確認本地伺服器是否正常運行中。')
+  }
+}
+
 // --- Auto-Checker Feature (一鍵自動檢查週數、日期、星期及內容) ---
 const showCheckModal = ref(false)
 const isChecking = ref(false)
@@ -1129,6 +1142,11 @@ onMounted(() => {
           <!-- Export Word -->
           <button @click="exportWord" class="btn btn-primary" style="background-color: hsl(210, 80%, 42%);" title="匯出 Word 討論版">
             <FileText class="w-4 h-4" /> 匯出 Word
+          </button>
+
+          <!-- Open Cloud Drive Full Calendar Docx -->
+          <button @click="openSchoolCalendarDoc" class="btn btn-primary" style="background-color: hsl(25, 85%, 48%);" title="開啟 H:\我的雲端硬碟\115學年度-教務處\第二學期行事曆\彰化縣伸港鄉新港國小115學年度第二學期行事曆.docx">
+            <ExternalLink class="w-4 h-4" /> 開啟雲端行事曆
           </button>
 
           <!-- Print Trigger -->
