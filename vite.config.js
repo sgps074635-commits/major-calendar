@@ -17,7 +17,7 @@ function openLocalDocPlugin() {
           return
         }
         try {
-          const child = spawn('cmd', ['/c', 'start', '', SCHOOL_CALENDAR_DOCX], {
+          const child = spawn('explorer.exe', [SCHOOL_CALENDAR_DOCX], {
             detached: true,
             stdio: 'ignore'
           })
