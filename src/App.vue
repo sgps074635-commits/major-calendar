@@ -33,6 +33,20 @@ import {
   AlertCircle
 } from '@lucide/vue'
 import defaultData from './defaultData.json'
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+  BorderStyle,
+  AlignmentType,
+  VerticalAlign,
+  ShadingType
+} from 'docx'
 import { saveToCloud, subscribeToCloud } from './firebase'
 
 // --- State Variables ---
@@ -589,106 +603,147 @@ const exportCsv = () => {
   document.body.removeChild(link)
 }
 
-const exportWord = () => {
+const exportWord = async () => {
   const yr = academicYear.value
   const sem = activeTab.value
   const titleText = `${schoolName.value}${yr}學年度${sem}重大行事 課發會討論版`
-  
-  let html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">`
-  html += `<head><meta charset="utf-8"><title>${titleText}</title>`
-  html += `<style>`
-  html += `
-    @page {
-      size: A4 portrait;
-      margin: 0.6cm 0.8cm 0.6cm 0.8cm;
-    }
-    body {
-      font-family: "微軟正黑體", "Microsoft JhengHei", "新細明體", sans-serif;
-      margin: 0;
-      padding: 0;
-      font-size: 8.5pt;
-      line-height: 1.15;
-    }
-    .title {
-      text-align: center;
-      font-size: 13pt;
-      font-weight: bold;
-      margin-bottom: 6px;
-      font-family: "微軟正黑體", "Microsoft JhengHei", sans-serif;
-    }
-    table {
-      border-collapse: collapse;
-      width: 100%;
-    }
-    th, td {
-      border: 1px solid #000000;
-      padding: 3px 5px;
-      font-size: 8.5pt;
-      vertical-align: middle;
-      word-break: break-all;
-    }
-    th {
-      background-color: #f2f2f2;
-      font-weight: bold;
-      text-align: center;
-      padding: 4px 5px;
-    }
-    .center {
-      text-align: center;
-    }
-    .left {
-      text-align: left;
-    }
-    .event-line {
-      margin: 0;
-      padding: 0;
-      line-height: 1.1;
-      font-size: 8.5pt;
-    }
-  `
-  html += `</style></head><body>`
-  html += `<div class="title">${titleText}</div>`
-  html += `<table>`
-  html += `<thead>`
-  html += `<tr>`
-  html += `<th style="width: 10%;">周次</th>`
-  html += `<th style="width: 18%;">起訖時間</th>`
-  html += `<th style="width: 52%;">重大行事</th>`
-  html += `<th style="width: 20%;">備註</th>`
-  html += `</tr>`
-  html += `</thead>`
-  html += `<tbody>`
-  
-  currentRows.value.forEach(row => {
-    const isVacation = row.id.includes('vacation')
-    const rowStyle = isVacation ? 'background-color: #fafafa;' : ''
-    
-    html += `<tr style="${rowStyle}">`
-    html += `<td class="center" style="font-weight: bold;">${row.weekName}</td>`
-    html += `<td class="center">${row.dateRange || ''}</td>`
-    
-    const filteredEvents = row.events
-      .filter(e => e.trim() !== '')
-      .map(e => `<div class="event-line">${e}</div>`)
-      .join('')
-    html += `<td class="left">${filteredEvents || ''}</td>`
-    
-    const remarkHtml = row.remark ? row.remark.replace(/\n/g, '<br>') : ''
-    html += `<td class="left">${remarkHtml}</td>`
-    html += `</tr>`
+  const fontSpec = { name: '微軟正黑體', eastAsia: '微軟正黑體' }
+  const cellFontSize = 17 // 8.5pt (half-points)
+  const colWidthsDxa = [1100, 1980, 5718, 2200] // Total 10998 dxa for A4 portrait with 0.8cm margins
+
+  const borderStyle = {
+    style: BorderStyle.SINGLE,
+    size: 4,
+    color: '000000'
+  }
+  const tableBorders = {
+    top: borderStyle,
+    bottom: borderStyle,
+    left: borderStyle,
+    right: borderStyle,
+    insideHorizontal: borderStyle,
+    insideVertical: borderStyle
+  }
+  const cellMargins = { top: 35, bottom: 35, left: 75, right: 75 }
+
+  const makeCellParagraphs = (lines, { align = AlignmentType.LEFT, bold = false } = {}) => {
+    const cleanLines = lines.length > 0 ? lines : ['']
+    return cleanLines.map(
+      (line) =>
+        new Paragraph({
+          alignment: align,
+          spacing: { before: 0, after: 0, line: 240 },
+          children: [
+            new TextRun({
+              text: line,
+              font: fontSpec,
+              size: cellFontSize,
+              bold
+            })
+          ]
+        })
+    )
+  }
+
+  const headerTitles = ['周次', '起訖時間', '重大行事', '備註']
+  const headerRow = new TableRow({
+    tableHeader: true,
+    cantSplit: true,
+    children: headerTitles.map((header, idx) =>
+      new TableCell({
+        width: { size: colWidthsDxa[idx], type: WidthType.DXA },
+        verticalAlign: VerticalAlign.CENTER,
+        margins: cellMargins,
+        shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'f2f2f2' },
+        children: makeCellParagraphs([header], { align: AlignmentType.CENTER, bold: true })
+      })
+    )
   })
-  
-  html += `</tbody></table>`
-  html += `</body></html>`
-  
-  const blob = new Blob([html], { type: 'application/msword;charset=utf-8' })
+
+  const bodyRows = currentRows.value.map((row) => {
+    const isVacation = row.id.includes('vacation')
+    const shading = isVacation
+      ? { type: ShadingType.CLEAR, color: 'auto', fill: 'fafafa' }
+      : undefined
+    const filteredEvents = row.events.filter((e) => e.trim() !== '')
+    const remarkLines = row.remark ? row.remark.split('\\n') : []
+
+    return new TableRow({
+      cantSplit: true,
+      children: [
+        new TableCell({
+          width: { size: colWidthsDxa[0], type: WidthType.DXA },
+          verticalAlign: VerticalAlign.CENTER,
+          margins: cellMargins,
+          shading,
+          children: makeCellParagraphs([row.weekName], { align: AlignmentType.CENTER, bold: true })
+        }),
+        new TableCell({
+          width: { size: colWidthsDxa[1], type: WidthType.DXA },
+          verticalAlign: VerticalAlign.CENTER,
+          margins: cellMargins,
+          shading,
+          children: makeCellParagraphs([row.dateRange || ''], { align: AlignmentType.CENTER })
+        }),
+        new TableCell({
+          width: { size: colWidthsDxa[2], type: WidthType.DXA },
+          verticalAlign: VerticalAlign.CENTER,
+          margins: cellMargins,
+          shading,
+          children: makeCellParagraphs(filteredEvents, { align: AlignmentType.LEFT })
+        }),
+        new TableCell({
+          width: { size: colWidthsDxa[3], type: WidthType.DXA },
+          verticalAlign: VerticalAlign.CENTER,
+          margins: cellMargins,
+          shading,
+          children: makeCellParagraphs(remarkLines, { align: AlignmentType.LEFT })
+        })
+      ]
+    })
+  })
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 }, // A4 portrait
+            margin: { top: 340, bottom: 340, left: 454, right: 454 } // 0.6cm / 0.8cm
+          }
+        },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 0, after: 80 },
+            children: [
+              new TextRun({
+                text: titleText,
+                font: fontSpec,
+                size: 26, // 13pt
+                bold: true
+              })
+            ]
+          }),
+          new Table({
+            width: { size: 10998, type: WidthType.DXA },
+            borders: tableBorders,
+            rows: [headerRow, ...bodyRows]
+          })
+        ]
+      }
+    ]
+  })
+
+  const blob = await Packer.toBlob(doc)
   const url = URL.createObjectURL(blob)
-  const link = document.createElement("a")
-  link.setAttribute("href", url)
-  link.setAttribute("download", `${titleText}.doc`)
+  const link = document.createElement('a')
+  link.setAttribute('href', url)
+  link.setAttribute('download', `${titleText}.docx`)
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
+  URL.revokeObjectURL(url)
 }
 
 // --- Auto-Checker Feature (一鍵自動檢查週數、日期、星期及內容) ---
@@ -1124,7 +1179,7 @@ onMounted(() => {
               <FileSpreadsheet class="w-4 h-4 text-green-600" /> 匯出當前學期行事曆為 Excel (CSV)
             </button>
             <button @click="exportWord" class="btn btn-secondary w-full text-left py-2 text-xs">
-              <FileText class="w-4 h-4 text-blue-600" /> 匯出當前學期行事曆為 Word (.doc)
+              <FileText class="w-4 h-4 text-blue-600" /> 匯出當前學期行事曆為 Word (.docx)
             </button>
             <button @click="resetToDefaultData" class="btn btn-secondary w-full text-left py-2 text-xs border-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950 text-amber-700 dark:text-amber-400">
               <RotateCcw class="w-4 h-4 text-amber-600" /> 🔄 還原/同步至預設 115 行事曆
