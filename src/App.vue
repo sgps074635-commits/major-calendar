@@ -748,8 +748,9 @@ const exportWord = async () => {
 }
 
 const openSchoolCalendarDoc = async () => {
+  const semKey = activeTab.value === '上學期' ? 'sem1' : 'sem2'
   try {
-    const res = await fetch('/api/open-school-calendar', { method: 'POST' })
+    const res = await fetch(`/api/open-school-calendar?sem=${semKey}`, { method: 'POST' })
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data.ok) {
       alert(`❌ 無法開啟檔案：${data.error || '請確認 H 槽雲端硬碟是否已掛載且檔案存在'}`)
@@ -1145,7 +1146,12 @@ onMounted(() => {
           </button>
 
           <!-- Open Cloud Drive Full Calendar Docx -->
-          <button @click="openSchoolCalendarDoc" class="btn btn-primary" style="background-color: hsl(25, 85%, 48%);" title="開啟 H:\我的雲端硬碟\115學年度-教務處\第二學期行事曆\彰化縣伸港鄉新港國小115學年度第二學期行事曆.docx">
+          <button
+            @click="openSchoolCalendarDoc"
+            class="btn btn-primary"
+            style="background-color: hsl(25, 85%, 48%);"
+            :title="activeTab === '上學期' ? '開啟上學期雲端行事曆 (.docx)' : '開啟下學期雲端行事曆 (.docx)'"
+          >
             <ExternalLink class="w-4 h-4" /> 開啟雲端行事曆
           </button>
 
